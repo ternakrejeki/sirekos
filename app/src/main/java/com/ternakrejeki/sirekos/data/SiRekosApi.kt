@@ -100,8 +100,31 @@ class SiRekosApi(private val context: Context) {
         prefs.edit().putStringSet("saved_ids", ids.toSet()).apply()
     }
 
+    fun saveSession(trsid: String) {
+        if (trsid.isNotBlank()) {
+            prefs.edit().putString("session_trsid", trsid).apply()
+        }
+    }
+
     fun clearSession() {
         prefs.edit().remove("session_trsid").apply()
+    }
+
+    suspend fun verifySession(trsid: String): UserInfo? = withContext(Dispatchers.IO) {
+        if (trsid.isBlank()) return@withContext null
+        val req = Request.Builder()
+            .url("$SITE/api.php?a=me")
+            .header("Accept", "application/json")
+            .header("Cookie", "trsid=$trsid")
+            .get()
+            .build()
+        runCatching {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val json = JSONObject(resp.body?.string().orEmpty())
+                parseUser(json.optJSONObject("user"))
+            }
+        }.getOrNull()
     }
 
     fun loadCachedCatalog(): List<KosItem> {
