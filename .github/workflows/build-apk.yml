@@ -57,27 +57,27 @@ jobs:
       - name: Prepare APK output
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/SiRekos-0.1.4.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/SiRekos-0.1.5.apk
           cp app/build/outputs/apk/release/app-release.apk dist/SiRekos.apk
           ls -lh dist/
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SiRekos-Native-APK-v0.1.4
+          name: SiRekos-Native-APK-v0.1.5
           path: dist/*.apk
           retention-days: 7
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.4-${{ github.run_number }}
-          name: SiRekos Native Android v0.1.4 (Build #${{ github.run_number }})
+          tag_name: v0.1.5-${{ github.run_number }}
+          name: SiRekos Native Android v0.1.5 (Build #${{ github.run_number }})
           body: |
             Build otomatis Native Android APK (Kotlin + Jetpack Compose + Material 3) untuk **SiRekos** (`ternakrejeki.com/sirekos`).
-            - Package ID resmi: `com.ternakrejeki.sirekos` (`versionCode 5`, `versionName 0.1.4`)
-            - Perbaikan tombol **"Daftar Pakai Google"**: login Google langsung di dalam aplikasi (WebView penangkap sesi `trsid` otomatis ke APK, tanpa lempar ke browser luar & tanpa ubah website)
+            - Package ID resmi: `com.ternakrejeki.sirekos` (`versionCode 6`, `versionName 0.1.5`)
+            - Perbaikan login Google **1-klik tanpa ketik password**: tombol **"Daftar Pakai Google"** memakai Chrome Custom Tab + deep link `sirekos://auth` sehingga sesi login otomatis kembali ke APK
             - Tampilan modern Material 3, detail kos layar penuh + galeri foto bisa digeser, simpan QRIS ke Galeri, dan cache offline
           files: |
             dist/SiRekos.apk
-            dist/SiRekos-0.1.4.apk
+            dist/SiRekos-0.1.5.apk
