@@ -67,6 +67,7 @@ fun AccountScreen(
     authLoading: Boolean,
     onLoginWa: (String, String) -> Unit,
     onLogout: () -> Unit,
+    onGoogleAuth: () -> Unit,
     onOpenWebDashboard: () -> Unit,
     onOpenPaywall: () -> Unit,
     onOpenRolePicker: () -> Unit,
@@ -96,7 +97,21 @@ fun AccountScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (user == null) {
-                    Text("Masuk dengan WhatsApp", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = InkDark)
+                    Button(
+                        onClick = onGoogleAuth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)
+                    ) {
+                        Icon(Icons.Default.Login, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Daftar Pakai Google", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+                    Text("Atau masuk dengan WhatsApp", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = InkMuted)
                     OutlinedTextField(
                         value = wa,
                         onValueChange = { wa = it },
@@ -115,33 +130,20 @@ fun AccountScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Button(
+                    OutlinedButton(
                         onClick = { onLoginWa(wa, pw) },
                         enabled = !authLoading,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)
+                        border = BorderStroke(1.dp, BrandBlue)
                     ) {
                         if (authLoading) {
-                            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                            CircularProgressIndicator(color = BrandBlue, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                         } else {
-                            Icon(Icons.Default.Login, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Masuk", fontWeight = FontWeight.Bold)
+                            Text("Masuk", fontWeight = FontWeight.Bold, color = BrandBlue)
                         }
-                    }
-
-                    OutlinedButton(
-                        onClick = onOpenWebDashboard,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, CardBorder)
-                    ) {
-                        Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Daftar / Login Google di Web", fontWeight = FontWeight.SemiBold)
                     }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
