@@ -112,19 +112,25 @@ class SiRekosApi(private val context: Context) {
 
     suspend fun verifySession(trsid: String): UserInfo? = withContext(Dispatchers.IO) {
         if (trsid.isBlank()) return@withContext null
-        val req = Request.Builder()
-            .url("$SITE/api.php?a=me")
-            .header("Accept", "application/json")
-            .header("Cookie", "trsid=$trsid")
-            .get()
-            .build()
-        runCatching {
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                val json = JSONObject(resp.body?.string().orEmpty())
-                parseUser(json.optJSONObject("user"))
-            }
-        }.getOrNull()
+        val urls = listOf("$SITE/sirekos/api.php?a=app_auth_sid", "$SITE/api.php?a=me")
+        for (url in urls) {
+            val req = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("X-SR-Device", deviceId)
+                .header("Cookie", "trsid=$trsid")
+                .get()
+                .build()
+            val found = runCatching {
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val json = JSONObject(resp.body?.string().orEmpty())
+                    parseUser(json.optJSONObject("user"))
+                }
+            }.getOrNull()
+            if (found != null) return@withContext found
+        }
+        null
     }
 
     fun loadCachedCatalog(): List<KosItem> {
@@ -193,7 +199,7 @@ class SiRekosApi(private val context: Context) {
 
     suspend fun subscribeSaldo(): Pair<String, AccessState> = withContext(Dispatchers.IO) {
         val res = requestJson("/sirekos/api.php?a=subscribe_saldo", JSONObject())
-        val msg = res.optString("msg", "Akses aktif 30 hari!")
+        val msg = res.optString("msg", "Akses Pro aktif!")
         msg to parseAccess(res.optJSONObject("access"))
     }
 
