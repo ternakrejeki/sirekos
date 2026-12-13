@@ -2,6 +2,7 @@ package com.ternakrejeki.sirekos
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -57,9 +58,7 @@ import com.ternakrejeki.sirekos.ui.BrandBlue
 import com.ternakrejeki.sirekos.ui.BrandBlueDark
 import com.ternakrejeki.sirekos.ui.BrandBlueSoft
 import com.ternakrejeki.sirekos.ui.DetailScreen
-import android.webkit.CookieManager
 import com.ternakrejeki.sirekos.ui.ExploreScreen
-import com.ternakrejeki.sirekos.ui.GoogleAuthScreen
 import com.ternakrejeki.sirekos.ui.InkDark
 import com.ternakrejeki.sirekos.ui.InkMuted
 import com.ternakrejeki.sirekos.ui.OwnerScreen
@@ -72,11 +71,33 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    private val incomingAuthSid = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleAuthIntent(intent)
         setContent {
             SiRekosTheme {
-                SiRekosApp()
+                SiRekosApp(
+                    pendingAuthSid = incomingAuthSid.value,
+                    onConsumeAuthSid = { incomingAuthSid.value = null }
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAuthIntent(intent)
+    }
+
+    private fun handleAuthIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "sirekos" && data.host == "auth") {
+            val sid = data.getQueryParameter("sid")?.trim().orEmpty()
+            if (sid.isNotBlank()) {
+                incomingAuthSid.value = sid
             }
         }
     }
@@ -84,7 +105,10 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SiRekosApp() {
+private fun SiRekosApp(
+    pendingAuthSid: String?,
+    onConsumeAuthSid: () -> Unit
+) {
     val context = LocalContext.current
     val api = remember { SiRekosApi(context.applicationContext) }
     val scope = rememberCoroutineScope()
@@ -110,7 +134,6 @@ private fun SiRekosApp() {
     var selectedSort by remember { mutableStateOf(KosSort.REKOMENDASI) }
 
     var activeDetail by remember { mutableStateOf<KosItem?>(null) }
-    var showGoogleAuth by remember { mutableStateOf(false) }
     var showPaywall by remember { mutableStateOf(false) }
     var showRoleDialog by remember { mutableStateOf(false) }
     var paywallBusy by remember { mutableStateOf(false) }
@@ -128,6 +151,23 @@ private fun SiRekosApp() {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: ActivityNotFoundException) {
             toast("Tidak ada aplikasi untuk membuka tautan ini.")
+        }
+    }
+
+    fun openCustomTab(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            val extras = Bundle().apply {
+                putBinder("android.support.customtabs.extra.SESSION", null)
+                putInt("android.support.customtabs.extra.TOOLBAR_COLOR", AndroidColor.rgb(30, 85, 207))
+                putBoolean("android.support.customtabs.extra.ENABLE_URLBAR_HIDING", true)
+            }
+            putExtras(extras)
+        }
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            openExternalUrl(url)
         }
     }
 
@@ -179,6 +219,23 @@ private fun SiRekosApp() {
         refreshCatalog()
     }
 
+    // Tangkap sesi balik dari Chrome Custom Tab (sirekos://auth?sid=...)
+    LaunchedEffect(pendingAuthSid) {
+        val sid = pendingAuthSid
+        if (!sid.isNullOrBlank()) {
+            onConsumeAuthSid()
+            api.saveSession(sid)
+            val verified = api.verifySession(sid)
+            if (verified != null) {
+                user = verified
+                toast("Berhasil masuk sebagai ${verified.nama}!")
+            } else {
+                toast("Sesi diterima, menyinkronkan akun…")
+            }
+            refreshCatalog()
+        }
+    }
+
     // Countdown 2 menit yang berhenti otomatis saat tidak aktif
     LaunchedEffect(trialEndsAt, access.trialStarted, access.subscription, isAdmin) {
         while (!isAdmin && access.subscription == null && access.trialStarted && trialEndsAt > 0L) {
@@ -207,9 +264,8 @@ private fun SiRekosApp() {
     }
 
     // Tangani tombol Back HP dengan benar
-    BackHandler(enabled = showGoogleAuth || activeDetail != null || currentTab != 0) {
+    BackHandler(enabled = activeDetail != null || currentTab != 0) {
         when {
-            showGoogleAuth -> showGoogleAuth = false
             activeDetail != null -> activeDetail = null
             currentTab != 0 -> currentTab = 0
         }
@@ -242,19 +298,7 @@ private fun SiRekosApp() {
     }
 
     val detailItem = activeDetail
-    if (showGoogleAuth) {
-        GoogleAuthScreen(
-            api = api,
-            onAuthenticated = { sid, loggedUser ->
-                api.saveSession(sid)
-                user = loggedUser
-                showGoogleAuth = false
-                toast("Berhasil masuk sebagai ${loggedUser.nama}!")
-                refreshCatalog()
-            },
-            onClose = { showGoogleAuth = false }
-        )
-    } else if (detailItem != null) {
+    if (detailItem != null) {
         DetailScreen(
             item = detailItem,
             isSaved = savedIds.contains(detailItem.id),
@@ -437,15 +481,15 @@ private fun SiRekosApp() {
                         onLogout = {
                             scope.launch {
                                 api.logout()
-                                CookieManager.getInstance().removeAllCookies(null)
-                                CookieManager.getInstance().flush()
                                 user = null
                                 isAdmin = false
                                 toast("Anda telah keluar.")
                                 refreshCatalog()
                             }
                         },
-                        onGoogleAuth = { showGoogleAuth = true },
+                        onGoogleAuth = {
+                            openCustomTab("${SiRekosApi.SITE}/sirekos/api.php?a=app_auth")
+                        },
                         onOpenWebDashboard = { openExternalUrl("${SiRekosApi.SITE}/dashboard") },
                         onOpenPaywall = { showPaywall = true },
                         onOpenRolePicker = { showRoleDialog = true },
