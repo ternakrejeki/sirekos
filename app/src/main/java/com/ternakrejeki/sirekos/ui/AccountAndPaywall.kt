@@ -214,7 +214,7 @@ fun AccountScreen(
                 ) {
                     Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Langganan & Kode Akses (Rp5.000/bln)", fontWeight = FontWeight.SemiBold)
+                    Text("Aktifkan Pro", fontWeight = FontWeight.SemiBold)
                 }
 
                 OutlinedButton(
@@ -264,7 +264,7 @@ fun RoleOnboardingDialog(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)
                 ) {
-                    Text("Cari Kos (Gratis 2 Menit → Rp5.000/bln)", fontWeight = FontWeight.Bold)
+                    Text("Cari Kos (Gratis Coba 2 Menit)", fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
                     onClick = { onSelectRole("pemilik") },
@@ -303,7 +303,7 @@ fun PaywallDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Akses Cari Kos • Rp5.000/bln", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp) },
+        title = { Text("Akses Pro SiRekos", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp) },
         text = {
             Column(
                 modifier = Modifier
@@ -313,11 +313,16 @@ fun PaywallDialog(
             ) {
                 if (isAdmin || access.reason == "admin") {
                     Text("★ Admin — Akses penuh aktif otomatis.", color = BrandBlue, fontWeight = FontWeight.Bold)
+                } else if (user == null) {
+                    Text(
+                        "Silakan masuk ke akun Anda terlebih dahulu sebelum melanjutkan aktivasi Pro.",
+                        fontSize = 13.sp,
+                        color = InkMuted
+                    )
                 } else if (access.subscription != null) {
                     Surface(shape = RoundedCornerShape(12.dp), color = SuccessSoft, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
-                            Text("Akses Aktif", color = SuccessGreen, fontWeight = FontWeight.Bold)
-                            Text("Berlaku sampai: ${access.subscription.aktifSampai}", fontSize = 13.sp, color = InkDark)
+                            Text("Akses Pro Aktif", color = SuccessGreen, fontWeight = FontWeight.Bold)
                             Text("Kode akses: ${access.subscription.kodeAkses}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkDark)
                         }
                     }
@@ -410,7 +415,7 @@ fun PaywallDialog(
                                 Text("Silakan masuk akun TernakRejeki di tab Akun untuk membayar instan memakai Saldo.", fontSize = 13.sp, color = InkMuted)
                             } else {
                                 Text("Saldo Anda: ${SiRekosApi.formatRupiah(user.saldo)}", fontWeight = FontWeight.Bold, color = BrandBlue)
-                                Text("Potong Rp5.000 langsung dari saldo untuk akses 30 hari instan tanpa tunggu ACC.", fontSize = 13.sp, color = InkMuted)
+                                Text("Potong Rp5.000 langsung dari saldo untuk mengaktifkan akses Pro instan.", fontSize = 13.sp, color = InkMuted)
                                 Button(
                                     onClick = onPaySaldo,
                                     enabled = !busy,

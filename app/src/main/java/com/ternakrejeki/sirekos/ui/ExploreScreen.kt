@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.HomeWork
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Timer
@@ -96,6 +97,11 @@ fun ExploreScreen(
     onOpenPaywall: () -> Unit
 ) {
     var showFilterDialog by remember { mutableStateOf(false) }
+
+    val isLocked = !isAdmin &&
+        access.subscription == null &&
+        access.role == "penyewa" &&
+        (access.locked || (access.trialStarted && remainingSeconds <= 0L))
 
     val cities = remember(items) {
         listOf("Semua Kota") + items.map { it.kota }.filter { it.isNotBlank() }.distinct().sorted()
@@ -172,15 +178,23 @@ fun ExploreScreen(
 
                     // Kotak pencarian
                     OutlinedTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        modifier = Modifier.fillMaxWidth(),
+                        value = if (isLocked) "" else query,
+                        onValueChange = { if (isLocked) onOpenPaywall() else onQueryChange(it) },
+                        enabled = !isLocked,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = isLocked) { onOpenPaywall() },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
-                        placeholder = { Text("Cari nama kos, kota, area, atau fasilitas…", fontSize = 14.sp) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = BrandBlue) },
+                        placeholder = {
+                            Text(
+                                if (isLocked) "Pencarian terkunci — aktifkan Pro" else "Cari nama kos, kota, area, atau fasilitas…",
+                                fontSize = 14.sp
+                            )
+                        },
+                        leadingIcon = { Icon(if (isLocked) Icons.Default.Lock else Icons.Default.Search, contentDescription = null, tint = if (isLocked) InkMuted else BrandBlue) },
                         trailingIcon = {
-                            if (query.isNotEmpty()) {
+                            if (!isLocked && query.isNotEmpty()) {
                                 IconButton(onClick = { onQueryChange("") }) {
                                     Icon(Icons.Default.Close, contentDescription = "Hapus pencarian")
                                 }
@@ -189,8 +203,10 @@ fun ExploreScreen(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = Color.White,
                             unfocusedContainerColor = Color.White,
+                            disabledContainerColor = Color(0xFFF1F5F9),
                             focusedBorderColor = BrandBlue,
-                            unfocusedBorderColor = CardBorder
+                            unfocusedBorderColor = CardBorder,
+                            disabledBorderColor = CardBorder
                         )
                     )
 
@@ -203,16 +219,16 @@ fun ExploreScreen(
                             (if (selectedDistrict.isNotBlank()) 1 else 0) +
                             (if (selectedSort != KosSort.REKOMENDASI) 1 else 0)
                         OutlinedButton(
-                            onClick = { showFilterDialog = true },
+                            onClick = { if (isLocked) onOpenPaywall() else showFilterDialog = true },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, CardBorder),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White)
                         ) {
-                            Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(if (isLocked) Icons.Default.Lock else Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (activeFilterCount > 0) "Kota & Urutan ($activeFilterCount)" else "Kota & Urutan",
+                                text = if (isLocked) "Filter Terkunci" else if (activeFilterCount > 0) "Kota & Urutan ($activeFilterCount)" else "Kota & Urutan",
                                 fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -236,16 +252,16 @@ fun ExploreScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         KosFilter.entries.forEach { f ->
-                            val selected = selectedFilter == f
+                            val selected = !isLocked && selectedFilter == f
                             FilterChip(
                                 selected = selected,
-                                onClick = { onFilterChange(f) },
+                                onClick = { if (isLocked) onOpenPaywall() else onFilterChange(f) },
                                 label = { Text(f.label, fontSize = 12.sp) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = BrandBlue,
                                     selectedLabelColor = Color.White,
                                     containerColor = Color.White,
-                                    labelColor = InkDark
+                                    labelColor = if (isLocked) InkMuted else InkDark
                                 ),
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
@@ -309,7 +325,50 @@ fun ExploreScreen(
             }
         }
 
-        if (loading && items.isEmpty()) {
+        if (isLocked) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0xFFFECDD3)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = DangerRed,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Text(
+                            text = "Masa Coba Gratis 2 Menit Selesai",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 17.sp,
+                            color = InkDark
+                        )
+                        Text(
+                            text = "Daftar kos, foto, lokasi, pencarian, dan filter dikunci sementara. Masuk akun dan aktifkan Pro untuk membuka semua akses.",
+                            fontSize = 13.sp,
+                            color = InkMuted
+                        )
+                        Button(
+                            onClick = onOpenPaywall,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)
+                        ) {
+                            Text("Aktifkan Pro", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        } else if (loading && items.isEmpty()) {
             item {
                 Box(
                     modifier = Modifier
@@ -442,7 +501,7 @@ private fun TrialBanner(
                         color = fg
                     )
                     Text(
-                        text = "Aktifkan akses penuh Rp5.000 / 30 hari",
+                        text = "Aktifkan Pro untuk akses penuh",
                         fontSize = 12.sp,
                         color = InkMuted
                     )
@@ -454,7 +513,7 @@ private fun TrialBanner(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)
             ) {
-                Text("Aktifkan", fontSize = 12.sp)
+                Text("Pro", fontSize = 12.sp)
             }
         }
     }
