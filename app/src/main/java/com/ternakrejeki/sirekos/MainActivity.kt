@@ -57,7 +57,9 @@ import com.ternakrejeki.sirekos.ui.BrandBlue
 import com.ternakrejeki.sirekos.ui.BrandBlueDark
 import com.ternakrejeki.sirekos.ui.BrandBlueSoft
 import com.ternakrejeki.sirekos.ui.DetailScreen
+import android.webkit.CookieManager
 import com.ternakrejeki.sirekos.ui.ExploreScreen
+import com.ternakrejeki.sirekos.ui.GoogleAuthScreen
 import com.ternakrejeki.sirekos.ui.InkDark
 import com.ternakrejeki.sirekos.ui.InkMuted
 import com.ternakrejeki.sirekos.ui.OwnerScreen
@@ -108,6 +110,7 @@ private fun SiRekosApp() {
     var selectedSort by remember { mutableStateOf(KosSort.REKOMENDASI) }
 
     var activeDetail by remember { mutableStateOf<KosItem?>(null) }
+    var showGoogleAuth by remember { mutableStateOf(false) }
     var showPaywall by remember { mutableStateOf(false) }
     var showRoleDialog by remember { mutableStateOf(false) }
     var paywallBusy by remember { mutableStateOf(false) }
@@ -204,8 +207,9 @@ private fun SiRekosApp() {
     }
 
     // Tangani tombol Back HP dengan benar
-    BackHandler(enabled = activeDetail != null || currentTab != 0) {
+    BackHandler(enabled = showGoogleAuth || activeDetail != null || currentTab != 0) {
         when {
+            showGoogleAuth -> showGoogleAuth = false
             activeDetail != null -> activeDetail = null
             currentTab != 0 -> currentTab = 0
         }
@@ -238,7 +242,19 @@ private fun SiRekosApp() {
     }
 
     val detailItem = activeDetail
-    if (detailItem != null) {
+    if (showGoogleAuth) {
+        GoogleAuthScreen(
+            api = api,
+            onAuthenticated = { sid, loggedUser ->
+                api.saveSession(sid)
+                user = loggedUser
+                showGoogleAuth = false
+                toast("Berhasil masuk sebagai ${loggedUser.nama}!")
+                refreshCatalog()
+            },
+            onClose = { showGoogleAuth = false }
+        )
+    } else if (detailItem != null) {
         DetailScreen(
             item = detailItem,
             isSaved = savedIds.contains(detailItem.id),
@@ -421,12 +437,15 @@ private fun SiRekosApp() {
                         onLogout = {
                             scope.launch {
                                 api.logout()
+                                CookieManager.getInstance().removeAllCookies(null)
+                                CookieManager.getInstance().flush()
                                 user = null
                                 isAdmin = false
                                 toast("Anda telah keluar.")
                                 refreshCatalog()
                             }
                         },
+                        onGoogleAuth = { showGoogleAuth = true },
                         onOpenWebDashboard = { openExternalUrl("${SiRekosApi.SITE}/dashboard") },
                         onOpenPaywall = { showPaywall = true },
                         onOpenRolePicker = { showRoleDialog = true },
