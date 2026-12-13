@@ -1,5 +1,6 @@
 package com.ternakrejeki.sirekos
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color as AndroidColor
@@ -155,20 +156,49 @@ private fun SiRekosApp(
     }
 
     fun openCustomTab(url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        val heightPx = (context.resources.displayMetrics.heightPixels * 0.72f).toInt().coerceAtLeast(600)
+        fun buildIntent(pkg: String?): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             addCategory(Intent.CATEGORY_BROWSABLE)
+            if (!pkg.isNullOrBlank()) setPackage(pkg)
             val extras = Bundle().apply {
                 putBinder("android.support.customtabs.extra.SESSION", null)
                 putInt("android.support.customtabs.extra.TOOLBAR_COLOR", AndroidColor.rgb(30, 85, 207))
                 putBoolean("android.support.customtabs.extra.ENABLE_URLBAR_HIDING", true)
+                putInt("androidx.browser.customtabs.extra.INITIAL_ACTIVITY_HEIGHT_PX", heightPx)
+                putInt("androidx.browser.customtabs.extra.ACTIVITY_HEIGHT_RESIZE_BEHAVIOR", 1)
+                putInt("androidx.browser.customtabs.extra.TOOLBAR_CORNER_RADIUS_DP", 18)
             }
             putExtras(extras)
         }
+        val activity = context as? Activity
         try {
-            context.startActivity(intent)
+            val chromeIntent = buildIntent("com.android.chrome")
+            if (activity != null) {
+                @Suppress("DEPRECATION")
+                activity.startActivityForResult(chromeIntent, 9001)
+            } else {
+                context.startActivity(chromeIntent)
+            }
         } catch (_: ActivityNotFoundException) {
-            openExternalUrl(url)
+            try {
+                context.startActivity(buildIntent(null))
+            } catch (_: ActivityNotFoundException) {
+                openExternalUrl(url)
+            }
         }
+    }
+
+    fun openPaywallGuarded() {
+        if (isAdmin || access.reason == "admin" || access.subscription != null) {
+            showPaywall = true
+            return
+        }
+        if (user == null) {
+            currentTab = 3
+            toast("Silakan masuk ke akun dulu untuk membuka akses Pro.")
+            return
+        }
+        showPaywall = true
     }
 
     fun openWhatsApp(rawNumber: String, message: String) {
@@ -186,8 +216,8 @@ private fun SiRekosApp(
         remainingSeconds = next.trialRemaining.coerceAtLeast(0).toLong()
     }
 
-    fun refreshCatalog() {
-        if (loading) return
+    fun refreshCatalog(force: Boolean = false) {
+        if (loading && !force) return
         scope.launch {
             loading = true
             errorMessage = null
@@ -232,16 +262,21 @@ private fun SiRekosApp(
             } else {
                 toast("Sesi diterima, menyinkronkan akun…")
             }
-            refreshCatalog()
+            refreshCatalog(force = true)
         }
     }
 
-    // Countdown 2 menit yang berhenti otomatis saat tidak aktif
+    // Countdown 2 menit yang mengunci akses otomatis saat habis
     LaunchedEffect(trialEndsAt, access.trialStarted, access.subscription, isAdmin) {
         while (!isAdmin && access.subscription == null && access.trialStarted && trialEndsAt > 0L) {
             val left = ((trialEndsAt - SystemClock.elapsedRealtime() + 999L) / 1000L).coerceAtLeast(0L)
             remainingSeconds = left
-            if (left <= 0L) break
+            if (left <= 0L) {
+                if (!access.locked) {
+                    access = access.copy(locked = true, trialRemaining = 0, reason = "trial_expired")
+                }
+                break
+            }
             delay(1000L)
         }
     }
@@ -280,8 +315,7 @@ private fun SiRekosApp(
             } catch (e: ApiException) {
                 if (e.statusCode == 402) {
                     e.payload?.optJSONObject("access")?.let { applyAccess(api.parseAccess(it)) }
-                    showPaywall = true
-                    toast(e.message)
+                    openPaywallGuarded()
                 } else {
                     toast(e.message)
                 }
@@ -341,7 +375,7 @@ private fun SiRekosApp(
                     actions = {
                         val badge = when {
                             isAdmin || access.reason == "admin" -> "★ Admin"
-                            access.subscription != null -> "Akses Aktif"
+                            access.subscription != null -> "Pro Aktif"
                             access.role == "pemilik" -> "Sewain Kos"
                             access.trialStarted && remainingSeconds > 0L -> String.format(
                                 Locale.US,
@@ -349,10 +383,10 @@ private fun SiRekosApp(
                                 remainingSeconds / 60,
                                 remainingSeconds % 60
                             )
-                            else -> "Rp5.000/bln"
+                            else -> "Pro"
                         }
                         Surface(
-                            onClick = { showPaywall = true },
+                            onClick = { openPaywallGuarded() },
                             shape = RoundedCornerShape(999.dp),
                             color = BrandBlueSoft,
                             modifier = Modifier.padding(end = 12.dp)
@@ -420,7 +454,7 @@ private fun SiRekosApp(
                         onRefresh = { refreshCatalog() },
                         onOpenDetail = { openKosDetail(it) },
                         onToggleSave = { toggleSave(it) },
-                        onOpenPaywall = { showPaywall = true }
+                        onOpenPaywall = { openPaywallGuarded() }
                     )
 
                     2 -> OwnerScreen(
@@ -491,7 +525,7 @@ private fun SiRekosApp(
                             openCustomTab("${SiRekosApi.SITE}/sirekos/api.php?a=app_auth")
                         },
                         onOpenWebDashboard = { openExternalUrl("${SiRekosApi.SITE}/dashboard") },
-                        onOpenPaywall = { showPaywall = true },
+                        onOpenPaywall = { openPaywallGuarded() },
                         onOpenRolePicker = { showRoleDialog = true },
                         onContactAdmin = {
                             openWhatsApp(adminWa, "Halo Admin SiRekos, saya butuh bantuan.")
