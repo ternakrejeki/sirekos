@@ -254,15 +254,17 @@ private fun SiRekosApp(
         val sid = pendingAuthSid
         if (!sid.isNullOrBlank()) {
             onConsumeAuthSid()
-            api.saveSession(sid)
-            val verified = api.verifySession(sid)
-            if (verified != null) {
-                user = verified
-                toast("Berhasil masuk sebagai ${verified.nama}!")
-            } else {
-                toast("Sesi diterima, menyinkronkan akun…")
+            scope.launch {
+                api.saveSession(sid)
+                val verified = api.verifySession(sid)
+                if (verified != null) {
+                    user = verified
+                    toast("Berhasil masuk sebagai ${verified.nama}!")
+                } else {
+                    toast("Sesi diterima, menyinkronkan akun…")
+                }
+                refreshCatalog(force = true)
             }
-            refreshCatalog(force = true)
         }
     }
 
